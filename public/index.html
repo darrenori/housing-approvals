@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Housing approvals</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e3dc;--acc:#2f6f4f;--acc2:#245a40;--bad:#b3402f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;max-width:820px;margin:0 auto;padding:22px 20px 8px}
+h1{font-size:20px;margin:0;letter-spacing:-.01em}main{max-width:820px;margin:0 auto;padding:8px 20px 60px}
+.sub{color:var(--mute);font-size:14px;margin:0 20px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;padding:8px 14px}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}button.p:hover{background:var(--acc2)}
+button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:14px 0;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.to{font-size:13px;color:var(--mute)}.subj{font-weight:600;margin:2px 0 10px}
+.body{white-space:pre-wrap;background:#faf9f6;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:15px;max-height:260px;overflow:auto}
+.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.sp{flex:1}
+textarea,input{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+textarea{min-height:220px;resize:vertical}
+.banner{background:#fff6dd;border:1px solid #ecd9a0;border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
+.empty{text-align:center;color:var(--mute);padding:60px 0}
+.login{max-width:340px;margin:18vh auto;padding:0 20px}.login .card{padding:24px}.err{color:var(--bad);font-size:14px;min-height:20px;margin-top:8px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d1d1b;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
+</style></head><body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);const app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let drafts=[],demo=false,editing=null;
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
+async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(r.status===401&&p!=='/api/login'){showLogin();throw new Error('auth')}if(!r.ok)throw new Error(j.error||r.status);return j}
+function showLogin(){app.innerHTML=`<div class="login"><div class="card"><h1>Housing approvals</h1><p class="sub" style="margin:6px 0 16px">Please sign in to continue.</p><form id="f"><input id="pw" type="password" placeholder="Password" autocomplete="current-password" autofocus><div class="err" id="err"></div><div class="row"><button class="p sp" type="submit">Sign in</button></div></form></div></div>`;
+$('#f').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';try{await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#pw').value})});load()}catch(x){$('#err').textContent=x.message}}}
+async function load(){try{const j=await api('/api/drafts');drafts=j.drafts;demo=j.demo;render()}catch(e){if(e.message!=='auth')app.innerHTML=`<main><div class="card">Could not load drafts: ${esc(e.message)}</div></main>`}}
+function render(){
+app.innerHTML=`<header><h1>Housing approvals</h1><div><button id="rf">Refresh</button> <button id="lo">Sign out</button></div></header><p class="sub">Review each polite draft before it is sent from your Gmail.</p><main>${demo?'<div class="banner"><b>Demo mode.</b> Gmail is not connected yet, so these are sample drafts and nothing will be sent.</div>':''}${drafts.length?drafts.map(d=>card(d)).join(''):'<div class="empty">Nothing waiting for approval 🎉</div>'}</main>`;
+$('#rf').onclick=load;$('#lo').onclick=async()=>{await fetch('/api/logout',{method:'POST'});showLogin()};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a,b.dataset.id))}
+function card(d){const e=editing===d.id;return `<div class="card" id="c-${esc(d.id)}"><div class="to">To: ${esc(d.to)}</div><div class="subj">${e?`<input id="s-${esc(d.id)}" value="${esc(d.subject)}">`:esc(d.subject)}</div>${e?`<textarea id="b-${esc(d.id)}">${esc(d.body)}</textarea>`:`<div class="body">${esc(d.body)}</div>`}<div class="row">${e?`<button class="p" data-a="save" data-id="${esc(d.id)}">Save changes</button><button data-a="cancel" data-id="${esc(d.id)}">Cancel</button>`:`<button class="p" data-a="approve" data-id="${esc(d.id)}">Approve &amp; send</button><button data-a="edit" data-id="${esc(d.id)}">Edit</button><span class="sp"></span><button class="d" data-a="reject" data-id="${esc(d.id)}">Reject</button>`}</div></div>`}
+async function act(a,id){const d=drafts.find(x=>x.id===id);if(a==='edit'){editing=id;return render()}if(a==='cancel'){editing=null;return render()}
+let payload={action:a,id};
+if(a==='save'){d.subject=$('#s-'+id).value;d.body=$('#b-'+id).value;payload={...payload,to:d.to,subject:d.subject,body:d.body}}
+if(a==='approve'&&!confirm('Send this email to '+d.to+' now?'))return;
+if(a==='reject'&&!confirm('Reject this draft? It will not be sent.'))return;
+try{const j=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+if(a==='save'){editing=null;toast('Saved')}else{drafts=drafts.filter(x=>x.id!==id);toast(j.demo?'Demo: nothing was sent':(a==='approve'?'Sent':'Rejected'))}render()}catch(e){if(e.message!=='auth')toast('Failed: '+e.message)}}
+load();
+</script></body></html>
